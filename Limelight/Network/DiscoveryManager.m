@@ -241,8 +241,13 @@ static BOOL MoonlightShouldAutoDiscoverNewHosts(void) {
     }
     
     Log(LOG_I, @"Starting discovery");
-    shouldDiscover = YES;
+shouldDiscover = YES;
+
+if (MoonlightShouldAutoDiscoverNewHosts()) {
     [_mdnsMan searchForHosts];
+} else {
+    Log(LOG_I, @"mDNS disabled by user preference");
+}
     
     @synchronized (_hostQueue) {
         for (TemporaryHost* host in _hostQueue) {
