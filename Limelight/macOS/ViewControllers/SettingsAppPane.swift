@@ -8,6 +8,7 @@ struct AppView: View {
   @SwiftUI.State private var showLiveLogViewer = false
   @AppStorage("theme") private var appearance = 0
   @AppStorage("autoDiscoverNewHosts") private var autoDiscoverNewHosts = true
+  @AppStorage("MLPresenceBrowserMode") private var presenceBrowserMode = "off"
   @AppStorage(TailscaleDetection.defaultsKey) private var autoDetectTailscale = true
   @SwiftUI.State private var classicHome = UserDefaults.standard.string(forKey: "MLConceptVariant") == "classic"
 
@@ -85,6 +86,22 @@ struct AppView: View {
             NotificationCenter.default.post(name: Notification.Name("MoonlightDiscoveryPreferencesChanged"), object: nil)
           }
         ))
+        
+        SettingsRow(title: "Host Presence Discovery (Experimental)",
+                    detail: "Restart Moonlight after changing this setting. Controls the secondary Bonjour browser independently of automatic host discovery.") {
+          Picker("", selection: $presenceBrowserMode) {
+            Text(verbatim: "Disabled").tag("off")
+            Text(verbatim: "LAN only").tag("lan")
+            Text(verbatim: "Peer-to-peer").tag("peer")
+          }
+          .labelsHidden()
+          .pickerStyle(.menu)
+          .controllerPicker(
+            selection: $presenceBrowserMode,
+            choices: [("off", "Disabled"), ("lan", "LAN only"), ("peer", "Peer-to-peer")])
+          .frame(width: 160, alignment: .trailing)
+        }
+
         ToggleCell(title: "Automatically Detect Tailscale", hintKey: "Automatically Detect Tailscale detail", boolBinding: Binding(
           get: { autoDetectTailscale },
           set: { value in
