@@ -1,0 +1,87 @@
+
+name: Build Moonlight Enhanced - mDNS Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Universal macOS Application
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check build environment
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -list -project Moonlight.xcodeproj
+
+      - name: Install build dependencies
+        run: |
+          brew install meson ninja nasm cmake
+
+      - name: Download Apple frameworks
+        run: |
+          curl --fail --location --retry 3 \
+            -o xcframeworks.zip \
+            https://github.com/coofdy/moonlight-mobile-deps/releases/download/latest/moonlight-apple-xcframeworks.zip
+          unzip -o xcframeworks.zip -d xcframeworks/
+
+      - name: Build AV1 decoder
+        run: |
+          bash scripts/build_dav1d.sh
+
+      - name: Build OpenSSL
+        run: |
+          ARCHS="arm64 x86_64" bash scripts/build_openssl.sh
+
+      - name: Compile Moonlight Enhanced
+        run: |
+          xcodebuild \
+            -project Moonlight.xcodeproj \
+            -scheme "Moonlight for macOS" \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath "$PWD/build" \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            MACOSX_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Verify universal application
+        run: |
+          APP="build/Build/Products/Release/MoonlightEnhanced.app"
+          test -d "$APP"
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$APP/Contents/Info.plist")
+          lipo -info "$APP/Contents/MacOS/$EXECUTABLE"
+          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/$EXECUTABLE"
+          /usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$APP/Contents/Info.plist"
+
+      - name: Package experimental application
+        run: |
+          APP="build/Build/Products/Release/MoonlightEnhanced.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$APP" MoonlightEnhanced-mDNS-Test-Universal.zip
+
+      - name: Upload experimental build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoonlightEnhanced-mDNS-Test-universal
+          path: MoonlightEnhanced-mDNS-Test-Universal.zip
+          if-no-files-found: error
+          retention-days: 30
