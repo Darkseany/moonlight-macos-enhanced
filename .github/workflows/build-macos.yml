@@ -64,13 +64,21 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+
       - name: Verify universal application
         run: |
           APP="build/Build/Products/Release/MoonlightEnhanced.app"
           test -d "$APP"
           EXECUTABLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$APP/Contents/Info.plist")
-          lipo -info "$APP/Contents/MacOS/$EXECUTABLE"
-          lipo "$APP/Contents/MacOS/$EXECUTABLE" -verify_arch arm64 x86_64
+
+          ARCHS=$(lipo -archs "$APP/Contents/MacOS/$EXECUTABLE")
+          echo "Detected architectures: $ARCHS"
+
+          printf '%s\n' "$ARCHS" | grep -qw arm64
+          printf '%s\n' "$ARCHS" | grep -qw x86_64
+
+          echo "Universal architecture verification passed."
+
           /usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$APP/Contents/Info.plist"
 
       - name: Package experimental application
