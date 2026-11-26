@@ -67,23 +67,42 @@ public final class HostPathSignals: NSObject {
     guard !already else { return }
     // The 线路 list is classified by DeckAddressModel (one list for 地址 and 线路, the platform's path vocabulary);
     // this layer only supplies the probe facts (probeFact), so it registers no section of its own any more.
-    let parameters = NWParameters.tcp
-    parameters.includePeerToPeer = true
-    let browser = NWBrowser(for: .bonjour(type: "_nvstream._tcp", domain: nil), using: parameters)
-    browser.browseResultsChangedHandler = { [weak self] _, _ in
-      self?.bump()
+   
+    // MARK: - Experimental Bonjour Discovery (Issue #130)
+
+    // Isolate the secondary Bonjour browser to investigate Wi-Fi latency.
+    // Changing the discovery mode requires a full application restart.
+    let mode = UserDefaults.standard.string(forKey: "MLPresenceBrowserMode") ?? "off"
+    var presenceBrowser: NWBrowser? = nil
+
+    if mode == "lan" || mode == "peer" {
+      let parameters = NWParameters.tcp
+      parameters.includePeerToPeer = (mode == "peer")
+      let browser = NWBrowser(for: .bonjour(type: "_nvstream._tcp", domain: nil), using: parameters)
+      browser.browseResultsChangedHandler = { [weak self] _, _ in
+        self?.bump()
+      }
+      browser.stateUpdateHandler = { state in
+        LogMessage(LOG_I, "[discovery] Presence browser state: \(state)")
+      }
+      LogMessage(LOG_I, "[discovery] Presence browser starting: mode=\(mode), peer-to-peer=\(parameters.includePeerToPeer)")
+      browser.start(queue: queue)
+      presenceBrowser = browser
+    } else {
+      LogMessage(LOG_I, "[discovery] Presence browser disabled")
     }
-    browser.stateUpdateHandler = { _ in }
-    browser.start(queue: queue)
+    
+    // Preserve network path monitoring regardless of discovery mode.
     let monitor = NWPathMonitor()
     monitor.pathUpdateHandler = { [weak self] _ in
       self?.bump()
     }
     monitor.start(queue: queue)
     lock.lock()
-    self.browser = browser
+    self.browser = presenceBrowser
     self.monitor = monitor
     lock.unlock()
+
     let workspace = NSWorkspace.shared.notificationCenter
     workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { [weak self] _ in
       self?.bump()
